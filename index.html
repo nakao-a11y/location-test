@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>現在地住所取得</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #f7f7f7;
+      color: #222;
+    }
+    .card {
+      max-width: 720px;
+      margin: 0 auto;
+      background: #fff;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    }
+    h1 {
+      font-size: 1.4rem;
+      margin-top: 0;
+    }
+    button {
+      padding: 12px 18px;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      cursor: pointer;
+      margin-right: 8px;
+      margin-bottom: 8px;
+    }
+    .primary { background: #2563eb; color: #fff; }
+    .secondary { background: #e5e7eb; color: #111; }
+    .box {
+      margin-top: 16px;
+      padding: 14px;
+      background: #f3f4f6;
+      border-radius: 10px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      min-height: 120px;
+    }
+    .small {
+      color: #555;
+      font-size: 0.92rem;
+      line-height: 1.6;
+    }
+    a { color: #2563eb; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>現在地 → 住所表示</h1>
+    <p class="small">
+      スマホではGPS/Wi-Fi測位、PCではWi-FiやIPベースの位置になることがあります。<br>
+      HTTPS環境または localhost での利用を推奨します。
+    </p>
+
+    <button class="primary" onclick="getLocation()">現在地を取得</button>
+    <button class="secondary" onclick="copyResult()">結果をコピー</button>
+
+    <div id="result" class="box">ここに結果が表示されます。</div>
+  </div>
+
+  <script>
+    const resultEl = document.getElementById('result');
+    let latestText = '';
+
+    function setResult(text) {
+      latestText = text;
+      resultEl.textContent = text;
+    }
+
+    async function getLocation() {
+      if (!navigator.geolocation) {
+        setResult('この端末・ブラウザは位置情報に対応していません。');
+        return;
+      }
+
+      setResult('位置情報を取得しています...');
+
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const lat = position.coords.latitude;
+          const lon = position.coords.longitude;
+          const accuracy = position.coords.accuracy;
+
+          try {
+            const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=ja`;
+            const response = await fetch(url, {
+              headers: {
+                'Accept': 'application/json'
+              }
+            });
+
+            if (!response.ok) {
+              throw new Error('住所変換APIの応答が異常です');
+            }
+
+            const data = await response.json();
+            const address = data.display_name || '住所を取得できませんでした';
+            const mapUrl = `https://www.google.com/maps?q=${lat},${lon}`;
+
+            const text =
+`住所: ${address}
+
+緯度: ${lat}
+経度: ${lon}
+精度: 約${Math.round(accuracy)}m
+
+Googleマップ:
+${mapUrl}`;
+
+            setResult(text);
+          } catch (error) {
+            const text =
+`位置情報は取得できましたが、住所変換に失敗しました。
+
+緯度: ${lat}
+経度: ${lon}
+精度: 約${Math.round(accuracy)}m
+
+エラー: ${error.message}`;
+            setResult(text);
+          }
+        },
+        (error) => {
+          let msg = '位置情報の取得に失敗しました。';
+
+          switch (error.code) {
+            case error.PERMISSION_DENIED:
+              msg = '位置情報の利用が拒否されました。ブラウザの許可設定を確認してください。';
+              break;
+            case error.POSITION_UNAVAILABLE:
+              msg = '位置情報を取得できませんでした。GPSやWi-Fiを確認してください。';
+              break;
+            case error.TIMEOUT:
+              msg = '位置情報の取得がタイムアウトしました。';
+              break;
+          }
+
+          if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+            msg += '\n\n補足: 多くのブラウザでは、位置情報は HTTPS または localhost でないと動きません。';
+          }
+
+          setResult(msg);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 0
+        }
+      );
+    }
+
+    async function copyResult() {
+      if (!latestText) {
+        alert('先に現在地を取得してください。');
+        return;
+      }
+
+      try {
+        await navigator.clipboard.writeText(latestText);
+        alert('結果をコピーしました。');
+      } catch {
+        alert('コピーに失敗しました。手動でコピーしてください。');
+      }
+    }
+  </script>
+</body>
+</html>
